@@ -11,9 +11,21 @@ def _get(row, key):
     return v
 
 
-def points_table(rows):
+def league_games_per_team(n_teams, counts):
+    """League games each side plays. IPL formats so far: a double round robin for up to
+    9 teams, 14 games each with 10 teams. Capped by the most any side has played, so a
+    change of format never invents games."""
+    if not counts:
+        return 0
+    fmt = 2 * (n_teams - 1) if n_teams <= 9 else 14
+    return min(fmt, max(counts))
+
+
+def points_table(rows, games_per_team=None):
     """rows: league matches (dicts) with team1, team2, winner, result, batting_first,
-    batting_second, inn1_runs/balls/wkts, inn2_runs/balls/wkts, alloc1, alloc2."""
+    batting_second, inn1_runs/balls/wkts, inn2_runs/balls/wkts, alloc1, alloc2.
+    games_per_team: for a finished league. Games abandoned without a ball bowled are not in
+    the ball-by-ball data; each side's shortfall is counted as no-results (1 point each)."""
     tab = {}
 
     def get(t):
@@ -44,6 +56,13 @@ def points_table(rows):
             b2 = (_get(m, "alloc2") or n2) if (w2 or 0) >= 10 else n2
             get(bf)["_rf"] += r1; get(bf)["_bf"] += b1; get(bf)["_ra"] += r2; get(bf)["_bb"] += b2
             get(bs)["_rf"] += r2; get(bs)["_bf"] += b2; get(bs)["_ra"] += r1; get(bs)["_bb"] += b1
+    if games_per_team:
+        for t in tab.values():
+            short = games_per_team - t["played"]
+            if short > 0:
+                t["played"] += short
+                t["no_result"] += short
+                t["points"] += short
     out = []
     for t in tab.values():
         nrr = 0.0

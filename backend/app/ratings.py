@@ -170,3 +170,19 @@ def simulate_playoffs(P, top4, n, rng, known=None):
     q2w, _ = play(q1l, ew, "Qualifier 2")
     champ, _ = play(q1w, q2w, "Final")
     return q1w, q2w, champ
+
+
+def simulate_semis(P, top4, n, rng, known_pairs=()):
+    """2008-2010 format: semi-finals 1st v 4th and 2nd v 3rd, then the final.
+    known_pairs: (team_a, team_b, winner) for games already played; applied wherever that pairing occurs."""
+    s1, s2, s3, s4 = top4[:, 0], top4[:, 1], top4[:, 2], top4[:, 3]
+
+    def play(x, y):
+        win = np.where(rng.random(n) < P[x, y], x, y)
+        for a, b, w in known_pairs:
+            win = np.where(((x == a) & (y == b)) | ((x == b) & (y == a)), w, win)
+        return win
+
+    f1 = play(s1, s4)
+    f2 = play(s2, s3)
+    return f1, f2, play(f1, f2)

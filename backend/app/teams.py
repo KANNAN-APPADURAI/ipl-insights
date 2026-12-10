@@ -24,7 +24,16 @@ TEAM_INFO = {
     "Rajasthan Royals": {"short": "RR", "color": "#DB3F94"},
     "Royal Challengers Bengaluru": {"short": "RCB", "color": "#8C1C2C"},
     "Sunrisers Hyderabad": {"short": "SRH", "color": "#EE7A1F"},
+    # franchises that no longer play
+    "Deccan Chargers": {"short": "DCH", "color": "#6C7A89"},
+    "Kochi Tuskers Kerala": {"short": "KTK", "color": "#8A5A2B"},
+    "Pune Warriors": {"short": "PWI", "color": "#4FA3C7"},
+    "Gujarat Lions": {"short": "GL", "color": "#E2702E"},
+    "Rising Pune Supergiant": {"short": "RPS", "color": "#7A4AA8"},
 }
+
+# Teams that join later get a stable colour from this list (by name), so nothing needs editing.
+FALLBACK_COLORS = ["#3D7A6A", "#9B4D6E", "#5A6FB0", "#B07B2E", "#4E8A3E", "#8B5CA8", "#2F8F9D", "#A8553A"]
 
 FORMER_NAMES = {
     "Delhi Capitals": "Delhi Daredevils until 2018",
@@ -42,6 +51,8 @@ VENUE_ALIASES = {
     "Andhra Cricket Association-Visakhapatnam District Cricket Association Stadium": "ACA-VDCA Cricket Stadium",
     "Bharat Ratna Shri Atal Bihari Vajpayee Ekana Cricket Stadium": "Ekana Cricket Stadium",
     "Maharaja Yadavindra Singh International Cricket Stadium": "Mullanpur Stadium (Maharaja Yadavindra Singh)",
+    "Subrata Roy Sahara Stadium": "Maharashtra Cricket Association Stadium",
+    "Vidarbha Cricket Association Stadium": "Vidarbha Cricket Association Stadium, Jamtha",
 }
 
 CITY_CANON = {"Bangalore": "Bengaluru", "Bombay": "Mumbai", "Madras": "Chennai"}
@@ -62,7 +73,9 @@ def team_short(name):
 
 def team_color(name):
     info = TEAM_INFO.get(name)
-    return info["color"] if info else "#6B7280"
+    if info:
+        return info["color"]
+    return FALLBACK_COLORS[sum(map(ord, str(name))) % len(FALLBACK_COLORS)]
 
 
 def canon_venue(raw, city=None):

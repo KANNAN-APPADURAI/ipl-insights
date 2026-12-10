@@ -119,9 +119,18 @@ function table(columns, rows, opts = {}) {
 
 function seasonChips(current, onPick, { all = false } = {}) {
   const items = S.meta.seasons.map((x) => x.season);
-  return h('div', { class: 'chips', role: 'group', 'aria-label': 'Season' },
+  return scrollToPressed(h('div', { class: 'chips seasons', role: 'group', 'aria-label': 'Season' },
     all ? h('button', { class: 'chip', 'aria-pressed': String(current === 'all'), onclick: () => onPick('all') }, 'All seasons') : null,
-    items.map((y) => h('button', { class: 'chip', 'aria-pressed': String(String(current) === String(y)), onclick: () => onPick(y) }, y)));
+    items.map((y) => h('button', { class: 'chip', 'aria-pressed': String(String(current) === String(y)), onclick: () => onPick(y) }, y))));
+}
+
+// On phones a row of season chips scrolls sideways; bring the selected one into view.
+function scrollToPressed(row) {
+  requestAnimationFrame(() => {
+    const on = row.querySelector('[aria-pressed="true"]');
+    if (on && row.scrollWidth > row.clientWidth) row.scrollLeft = on.offsetLeft - row.offsetLeft - row.clientWidth / 2 + on.offsetWidth / 2;
+  });
+  return row;
 }
 
 /* ---------------------------------------------------------------- router */
@@ -160,7 +169,7 @@ route();
 /* ================================================================ SEASON */
 async function pageSeason(parts) {
   const seasons = S.meta.seasons.map((x) => x.season);
-  const season = Number(parts[1]) || seasons[0];
+  const season = Number(parts[1]) || seasons.at(-1);
   const d = await api(`/season/${season}`);
   clear();
   app.append(
@@ -173,7 +182,8 @@ async function pageSeason(parts) {
 
 function plate(d) {
   const champ = d.champion; const pick = d.predicted;
-  const finalTxt = d.final ? `Beat ${d.runner_up} in the final, ${d.final.margin.replace(/^won /, '')}.` : 'The final is not in the data yet.';
+  const finalTxt = d.final ? `Beat ${d.runner_up} in the final, ${d.final.margin.replace(/^won /, '')}.`
+    : d.in_progress ? `Season in progress: ${d.matches} matches played so far.` : 'The final is not in the data yet.';
   const champOdds = d.champion_odds_pre_playoffs;
   let pickSub = '';
   if (pick) {
@@ -188,7 +198,7 @@ function plate(d) {
       h('div', { class: 'team' }, champ || 'To be decided'),
       h('p', { class: 'sub' }, finalTxt)),
     h('div', {},
-      h('p', { class: 'k' }, `Model's favourite before the playoffs${d.predicted_as_of ? `, ${dateFmt(d.predicted_as_of)}` : ''}`),
+      h('p', { class: 'k' }, `${d.in_progress ? "Model's favourite now" : "Model's favourite before the playoffs"}${d.predicted_as_of ? `, ${dateFmt(d.predicted_as_of)}` : ''}`),
       pick ? h('span', { class: 'stripe', style: `background:${team(pick.team).color}` }) : null,
       h('div', { class: 'team' }, pick ? pick.team : '–'),
       pick ? h('p', { class: 'sub' }, h('span', { class: 'pct' }, pct(pick.p_title)), ' title chance. ', pickSub) : null));
@@ -199,7 +209,7 @@ function oddsRace(d) {
   const canvas = h('canvas', { role: 'img', 'aria-label': `Title chances for each team through the ${d.season} season` });
   const legend = h('div', { class: 'caps' },
     champ ? h('span', {}, h('span', { class: 'sw', style: `background:${C.champ}` }), `Champions: ${champ}`) : null,
-    pick && pick !== champ ? h('span', {}, h('span', { class: 'sw', style: `background:${C.pick}` }), `Model's pre-playoff favourite: ${pick}`) : null,
+    pick && pick !== champ ? h('span', {}, h('span', { class: 'sw', style: `background:${C.pick}` }), `${d.in_progress ? "Model's current favourite" : "Model's pre-playoff favourite"}: ${pick}`) : null,
     h('span', {}, h('span', { class: 'sw', style: `background:${C.other}` }), 'Other teams'));
   const sec = h('section', {},
     h('h2', {}, 'Title chances through the season'),
@@ -245,7 +255,7 @@ function awards(d) {
   ];
   const cat = { batting: 'batting', bowling: 'bowling', allrounder: 'allrounder', keeper: 'keeper' };
   return h('section', {},
-    h('h2', {}, `Best of ${d.season}`),
+    h('h2', {}, d.in_progress ? `Best of ${d.season} so far` : `Best of ${d.season}`),
     h('p', { class: 'muted' }, 'Ranked by impact: runs added (or saved) compared with an average player of the season in the same match situations. ',
       h('a', { href: '#/method' }, 'How this works')),
     h('div', { class: 'awards' }, blocks.map(([role, key, stat, imp, short]) => {
@@ -309,7 +319,7 @@ const LABELS = {
 async function pagePlayers(_parts, q) {
   const cat = CATS[q.get('cat')] ? q.get('cat') : 'batting';
   const conf = CATS[cat];
-  const seasonQ = q.get('season') || (q.get('from') ? 'custom' : String(S.meta.seasons[0].season));
+  const seasonQ = q.get('season') || (q.get('from') ? 'custom' : String(S.meta.seasons.at(-1).season));
   const sort = q.get('sort') || conf.sorts[0][0];
   const params = { category: cat, sort, limit: 25, min: q.get('min') || '' };
   if (seasonQ === 'custom') { params.from = q.get('from'); params.to = q.get('to'); }
@@ -393,7 +403,7 @@ const fromDay = (n) => new Date(n * DAY).toISOString().slice(0, 10);
 async function pageMatchup(_parts, q) {
   const min = toDay(S.meta.date_min); const max = toDay(S.meta.date_max);
   const st = {
-    from: q.get('from') || S.meta.date_min, to: q.get('to') || S.meta.date_max,
+    from: q.get('from') || S.meta.seasons.at(-Math.min(2, S.meta.seasons.length)).start, to: q.get('to') || S.meta.date_max,
     a: q.get('a') || 'Chennai Super Kings', b: q.get('b') || 'Mumbai Indians',
     scope: q.get('scope') || 'all', venue: q.get('venue') || '',
   };
@@ -404,10 +414,11 @@ async function pageMatchup(_parts, q) {
   const r1 = h('input', { type: 'range', min, max, step: 1, value: toDay(st.from), 'aria-label': 'Start date' });
   const r2 = h('input', { type: 'range', min, max, step: 1, value: toDay(st.to), 'aria-label': 'End date' });
   const fill = h('div', { class: 'fill' });
-  const ticks = h('div', { class: 'ticks', 'aria-hidden': 'true' }, S.meta.seasons.map((x) =>
-    h('span', { style: `left:${((toDay(x.start) - min) / (max - min)) * 100}%` }, x.season)));
+  const nS = S.meta.seasons.length;
+  const ticks = h('div', { class: 'ticks', 'aria-hidden': 'true' }, S.meta.seasons.map((x, i) =>
+    h('span', { class: nS > 10 && (nS - 1 - i) % 2 ? 'alt' : null, style: `left:${((toDay(x.start) - min) / (max - min)) * 100}%` }, x.season)));
   const selA = teamSelect(st.a, 'Team A'); const selB = teamSelect(st.b, 'Team B');
-  const presets = h('div', { class: 'chips', role: 'group', 'aria-label': 'Quick ranges' },
+  const presets = h('div', { class: 'chips seasons', role: 'group', 'aria-label': 'Quick ranges' },
     h('button', { class: 'chip', onclick: () => setRange(S.meta.date_min, S.meta.date_max) }, 'All'),
     S.meta.seasons.map((x) => h('button', { class: 'chip', onclick: () => setRange(x.start, x.end) }, x.season)));
 
@@ -648,7 +659,7 @@ function pitchView(p, st, change) {
 /* ================================================================ EXPLORE */
 const FILTER_UI = {
   team: { label: 'Team', kind: 'team' }, opponent: { label: 'Opponent', kind: 'team' }, venue: { label: 'Venue', kind: 'venue' },
-  stage: { label: 'Stage', kind: 'list', options: ['League', 'Qualifier 1', 'Eliminator', 'Qualifier 2', 'Final'] },
+  stage: { label: 'Stage', kind: 'list', options: ['League', 'Semi Final', '3rd Place Play-Off', 'Qualifier 1', 'Eliminator', 'Qualifier 2', 'Final'] },
   innings_no: { label: 'Innings', kind: 'list', options: ['1', '2'] }, phase: { label: 'Phase', kind: 'list', options: ['Powerplay', 'Middle', 'Death'] },
   pitch_class: { label: 'Pitch type', kind: 'list', options: ['Batting', 'Balanced', 'Bowling'] },
   wicket_kind: { label: 'Wicket type', kind: 'list', options: ['caught', 'bowled', 'lbw', 'run out', 'stumped', 'caught and bowled', 'hit wicket'] },
@@ -787,16 +798,18 @@ async function pageMethod() {
     h('h1', {}, 'How it works'),
     h('p', { class: 'lede' }, `Every number comes from Cricsheet's ball-by-ball records for IPL ${S.meta.seasons[0].season} to ${S.meta.seasons.at(-1).season}: ${S.meta.seasons.reduce((a, x) => a + x.matches, 0)} matches. Data last built ${dateFmt(info.generated_at)}.`),
     sec('Impact: runs above average',
-      'An expected-runs table answers one question: from this point of an innings (balls left, wickets down), how many more runs does a side usually score? It is fitted on complete first innings and rescaled to each season, because scoring in 2025 is far higher than in 2018.',
+      'An expected-runs table answers one question: from this point of an innings (balls left, wickets down), how many more runs does a side usually score? It is fitted on complete first innings and rescaled to each season, because sides score far more now than in the early seasons.',
       'Every ball then moves that expectation. A batter is credited with the runs they hit minus what an average ball was worth at that moment, and loses the value of their wicket when they are out, which is larger early in an innings. A bowler gets the reverse, plus the wicket\'s value when it is theirs. Totals are centred, so an average player of that season scores zero.',
       'Best batter and bowler: highest total impact. Best all-rounder: batting impact plus bowling impact, for players with a real workload in both. Best wicketkeeper: half keeping (dismissals per match) and half batting (impact per match), as z-scores. Cricsheet does not mark the keeper, so it is inferred from who made stumpings.'),
     sec('Win probability',
       'Two ratings are fitted on the matches in your date range. One looks only at who won (a Bradley-Terry model); the other at how big the margins were (net run rate). Both are pulled towards average, because a few T20 results are noisy, and recent games count more (half-life of one year).',
       'The two probabilities are averaged, then nudged by the direct head-to-head record in the range, which counts as much as it should and no more: the rating-based estimate is worth 12 matches against it.'),
     sec('Predicted champion',
-      'For every match day of a season the model re-rates the teams using only the games played so far, with last season counting about a third as a starting point. It then plays the rest of the league and the playoff bracket 5,000 times. The Season page shows its favourite on the eve of the playoffs next to the real champion, and how every team\'s chances moved. Each match also has a pre-match prediction made the same way, so you can see how often the model was right.'),
+      'For every match day of a season the model re-rates the teams using only the games played so far, with last season counting about a third as a starting point. It then plays the rest of the league and the playoff bracket (semi-finals until 2010, qualifiers and an eliminator since 2011) 5,000 times. The Season page shows its favourite on the eve of the playoffs next to the real champion, and how every team\'s chances moved. While a season is running, it shows the current favourite; the rest of the fixture list is not in the data, so the remaining games are filled in to give each side its usual number. Each match also has a pre-match prediction made the same way, so you can see how often the model was right.'),
     sec('Batting or bowling pitch',
       'For each completed match: the run rate across both innings and the wickets per 20 overs, each compared with that season\'s average. The pitch index is the run-rate score minus the wickets score, halved. At +0.5 or more it was a batting pitch, at −0.5 or less a bowling pitch, otherwise balanced. A venue leans one way when its average is beyond ±0.3.'),
+    sec('Staying up to date',
+      'Every four hours the site checks Cricsheet for new matches, usually published within a day or two of being played. When there are any, the data is rebuilt and these pages update on their own, including new seasons, venues and teams.'),
     sec('What it does not know',
       'Weather, dew, injuries, team changes after the auction and impact-player choices are not modelled. Rain-shortened matches are handled approximately. Probabilities describe what the results so far suggest, not certainties.'),
     sec('Built with', 'Supabase Postgres for the data, a FastAPI service in Docker on Render, and this page served by a Cloudflare Worker that also caches answers at the edge. ',

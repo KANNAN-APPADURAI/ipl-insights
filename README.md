@@ -1,6 +1,6 @@
 # IPL Insights
 
-Interactive IPL statistics from **2018 to the latest season**, built on
+Interactive IPL statistics for **every season since 2008**, kept up to date automatically, built on
 [Cricsheet](https://cricsheet.org)'s free ball-by-ball data.
 
 - **Season**: the champion next to the model's pre-playoff favourite, a title-odds race, the points table and the
@@ -25,6 +25,20 @@ Browser ─▶ Cloudflare Worker (ipl.kannanappadurai.com) ─▶ FastAPI on Ren
 | API | Render web service (Docker, Singapore) | `backend/app/` |
 | Frontend | Cloudflare Worker with custom domain | `frontend/` |
 
+## Staying up to date (no manual steps)
+
+`.github/workflows/refresh-data.yml` checks Cricsheet's IPL release every 4 hours. When it changes
+(new matches, usually within a day or two of each game, or corrections; a re-packed zip with the same matches does not count), the workflow commits the
+new fingerprint to `backend/data-source.json`. Render rebuilds on that commit: the Docker build downloads the
+release, rebuilds the dataset, and the API reloads Supabase on start-up (only when the data version
+changed). The Cloudflare edge cache is keyed by data version, so pages switch to the new data within
+minutes. Nothing is tied to specific years: a 2027 season, new venues and new franchises appear on
+their own (a renamed franchise needs one line in `backend/app/teams.py` to keep its history together).
+While a season is running, its remaining league games are not in the data, so the title odds fill
+in each side's usual number of games and simulate those too.
+If nothing changes for 45 days, the workflow commits a heartbeat, because GitHub pauses scheduled
+workflows in public repos after 60 quiet days.
+
 ## How the numbers are made
 
 **Impact (runs above average).** An expected-runs table ER(balls left, wickets down) is fitted on complete first
@@ -43,7 +57,7 @@ player of that season scores 0.
 and a ridge regression on net-run-rate margins (both shrunk towards average, recent games weighted more). Their
 average is then nudged by the head-to-head record in the range (a Beta prior worth 12 games).
 
-**Predicted champion.** For every match day, ratings use only games played so far (plus last season at 35%
+**Predicted champion.** For every match day (2008-2010 used semi-finals, later seasons the qualifier/eliminator bracket; both are simulated), ratings use only games played so far (plus last season at 35%
 weight); the rest of the league and the playoff bracket are simulated 5,000 times. The site shows the favourite on the
 eve of the playoffs next to the actual champion, and how the odds moved all season. Every match also has an
 out-of-sample pre-match prediction, so the model's hit rate is shown.

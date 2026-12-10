@@ -153,6 +153,12 @@ td.name { font-weight: 600; }
 .slider-labels { display: flex; justify-content: space-between; font-weight: 600; }
 .ticks { position: relative; height: 18px; font-size: .75rem; color: var(--muted); }
 .ticks span { position: absolute; transform: translateX(-50%); }
+@media (max-width: 760px) { .ticks .alt { display: none; } }
+@media (max-width: 600px) {
+  .chips.seasons { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+  .chips.seasons::-webkit-scrollbar { display: none; }
+  .chips.seasons .chip { flex: none; }
+}
 .prob { margin-top: 18px; }
 .prob-bar { display: flex; height: 54px; border-radius: 3px; overflow: hidden; gap: 2px; background: var(--ground); }
 .prob-bar div { display: flex; align-items: center; padding: 0 14px; color: #fff; font-family: var(--display); font-size: 1.7rem; font-weight: 800; min-width: 64px; }

@@ -5,6 +5,7 @@ Super-over innings are kept only as innings-level rows (flagged); they are
 excluded from ball-by-ball statistics, as in official records.
 """
 import json
+import sys
 import zipfile
 from collections import Counter, defaultdict
 
@@ -17,6 +18,23 @@ STAGE_MAP = {
     "Qualifier": "Qualifier 1",
 }
 PLAYOFF_STAGES = ("Qualifier 1", "Eliminator", "Qualifier 2", "Final")
+
+
+def canon_stage(stage):
+    """Cricsheet's stage label, normalised. League games carry no stage label."""
+    if not stage:
+        return "League"
+    s = " ".join(str(stage).split())
+    low = s.lower()
+    if "league" in low or "group" in low:
+        return "League"
+    if "semi" in low:
+        return "Semi Final"                      # 2008-2010: 1st v 4th, 2nd v 3rd
+    if "3rd" in low or "third" in low:
+        return "3rd Place Play-Off"              # 2010 only
+    if "elimin" in low:
+        return "Eliminator"
+    return STAGE_MAP.get(s, s)
 
 
 def overs_to_balls(o):
@@ -77,8 +95,7 @@ def parse_match(mid, d):
     season = _season_of(info, mdate)
     teams = [canon_team(t) for t in teams_raw]
     event = info.get("event") or {}
-    stage = event.get("stage")
-    stage = STAGE_MAP.get(stage, stage) or "League"
+    stage = canon_stage(event.get("stage"))
     venue, city = canon_venue(info.get("venue"), info.get("city"))
     toss = info.get("toss") or {}
     outcome = info.get("outcome") or {}
@@ -137,8 +154,8 @@ def parse_match(mid, d):
                 is_legal = wides == 0 and noballs == 0
                 is_four = rb == 4 and not r.get("non_boundary")
                 is_six = rb == 6
-                batter = dl.get("batter") or dl.get("batsman")
-                bowler = dl.get("bowler")
+                batter = sys.intern(dl.get("batter") or dl.get("batsman") or "")
+                bowler = sys.intern(dl.get("bowler") or "")
                 legal_before, wk_before, runs_before = legal, wk, runs
                 if is_legal:
                     legal += 1
@@ -173,7 +190,7 @@ def parse_match(mid, d):
                     "season": season, "match_date": mdate, "venue": venue,
                     "batting_team": bat, "bowling_team": bowl,
                     "over_no": over_no, "phase": phase,
-                    "batter": batter, "non_striker": dl.get("non_striker"), "bowler": bowler,
+                    "batter": batter, "non_striker": sys.intern(dl.get("non_striker") or ""), "bowler": bowler,
                     "runs_batter": rb, "runs_extras": rx, "runs_total": rt,
                     "wides": wides, "noballs": noballs, "byes": byes, "legbyes": legbyes, "penalty": penalty,
                     "is_legal": is_legal, "is_four": is_four, "is_six": is_six,

@@ -1,0 +1,5 @@
+{
+  "source": "https://cricsheet.org/downloads/ipl_json.zip",
+  "content_sha256": null,
+  "note": "Written by .github/workflows/refresh-data.yml after each Cricsheet check. Render rebuilds the data when this file changes."
+}

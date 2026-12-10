@@ -136,13 +136,15 @@ def main(path, seed=11):
     rng = random.Random(seed)
     files = {}
     mid = 1000000
-    for season in (2017, 2018, 2019):
+    for season in (2009, 2017, 2018, 2019, 2020):     # 2020: a season still running
         teams = [RENAMED.get(t, t) if season >= 2019 else t for t in TEAMS_2018]
         strengths = {t: rng.uniform(-1, 1) for t in teams}
         pairs = [(a, b) for i, a in enumerate(teams) for b in teams[i + 1:]]
         rng.shuffle(pairs)
         day = 0
         for k, (a, b) in enumerate(pairs):
+            if season == 2020 and k >= 12:
+                break
             date = f"{season}-04-{1 + day // 2:02d}" if day // 2 < 30 else f"{season}-05-{day // 2 - 29:02d}"
             special = None
             if season == 2018 and k == 5:
@@ -155,15 +157,27 @@ def main(path, seed=11):
             files[mid] = make_match(rng, mid, season, date, a, b, rng.choice(VENUES), number=k + 1,
                                     special=special, strengths=strengths)
             day += 1
+        if season == 2020:
+            mid += 10
+            continue
         # playoffs between 4 random teams
         top = rng.sample(teams, 4)
-        def win(x, y):
-            return x if rng.random() < 0.5 else y
         dates = [f"{season}-05-2{i}" for i in range(4)]
-        q1 = make_match(rng, mid + 1, season, dates[0], top[0], top[1], VENUES[0], stage="Qualifier 1")
-        el = make_match(rng, mid + 2, season, dates[1], top[2], top[3], VENUES[1], stage="Eliminator")
         def w_of(m):
             o = m["info"]["outcome"]; return o.get("winner") or o.get("eliminator")
+        if season <= 2010:   # 2008-2010 format: semi-finals, 3rd place, final
+            sf1 = make_match(rng, mid + 1, season, dates[0], top[0], top[3], VENUES[0], stage="Semi Final")
+            sf2 = make_match(rng, mid + 2, season, dates[1], top[1], top[2], VENUES[1], stage="Semi Final")
+            l1 = top[3] if w_of(sf1) == top[0] else top[0]
+            l2 = top[2] if w_of(sf2) == top[1] else top[1]
+            third = make_match(rng, mid + 3, season, dates[2], l1, l2, VENUES[2], stage="3rd Place Play-Off")
+            fi = make_match(rng, mid + 4, season, dates[3], w_of(sf1), w_of(sf2), VENUES[3], stage="Final")
+            for j, m in enumerate([sf1, sf2, third, fi], start=1):
+                files[mid + j] = m
+            mid += 10
+            continue
+        q1 = make_match(rng, mid + 1, season, dates[0], top[0], top[1], VENUES[0], stage="Qualifier 1")
+        el = make_match(rng, mid + 2, season, dates[1], top[2], top[3], VENUES[1], stage="Eliminator")
         q1w = w_of(q1); q1l = top[1] if q1w == top[0] else top[0]
         q2 = make_match(rng, mid + 3, season, dates[2], q1l, w_of(el), VENUES[2], stage="Qualifier 2")
         fi = make_match(rng, mid + 4, season, dates[3], q1w, w_of(q2), VENUES[3], stage="Final")

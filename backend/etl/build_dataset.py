@@ -19,8 +19,9 @@ from etl.impact import compute_values
 from etl.keepers import infer_keepers
 from etl.parse import batting_cards, bowling_cards, fielding_events, parse_match, read_zip
 from etl.predictions import match_predictions, title_odds
+from etl.source_check import content_sha256
 
-ETL_VERSION = "5"
+ETL_VERSION = "6"
 SOURCE_URL = "https://cricsheet.org/downloads/ipl_json.zip"
 
 INT_COLS = {
@@ -59,9 +60,11 @@ def pitch_metrics(matches):
     return stats
 
 
-def build(zip_path, out_dir, from_season=2018):
+def build(zip_path, out_dir, from_season=2008):
     os.makedirs(out_dir, exist_ok=True)
     parsed, career_stumpings, seasons_seen = [], Counter(), set()
+    dcols = defaultdict(list)          # ball-by-ball kept column-wise: far smaller than one dict per ball
+    bat_rows, bowl_rows = [], []
     for mid, d in read_zip(zip_path):
         p = parse_match(mid, d)
         if p is None:
@@ -69,8 +72,16 @@ def build(zip_path, out_dir, from_season=2018):
         for w in p["wickets"]:
             if w["kind"] == "stumped" and w["counted"] and w["fielders"]:
                 career_stumpings[w["fielders"][0]] += 1
-        seasons_seen.add(p["match"]["season"])
-        if p["match"]["season"] >= from_season - 1:   # previous season kept as a prior for predictions
+        season = p["match"]["season"]
+        seasons_seen.add(season)
+        if season >= from_season:
+            bat_rows.extend(batting_cards(p))
+            bowl_rows.extend(bowling_cards(p))
+            for dl in p["deliveries"]:
+                for k, v in dl.items():
+                    dcols[k].append(v)
+        if season >= from_season - 1:   # previous season kept as a prior for predictions
+            p["deliveries"] = None
             parsed.append(p)
     print(f"parsed {len(parsed)} matches; seasons in file {min(seasons_seen)}-{max(seasons_seen)}")
 
@@ -93,11 +104,12 @@ def build(zip_path, out_dir, from_season=2018):
     stats = pitch_metrics(matches)
 
     innings = pd.DataFrame([r for p in parsed for r in p["innings"]])
-    deliveries = pd.DataFrame([r for p in parsed for r in p["deliveries"]])
+    deliveries = pd.DataFrame(dcols)
+    del dcols
     er_table, scale, er_params, overall = compute_values(deliveries, innings, matches)
 
-    batting = pd.DataFrame([r for p in parsed for r in batting_cards(p)])
-    bowling = pd.DataFrame([r for p in parsed for r in bowling_cards(p)])
+    batting = pd.DataFrame(bat_rows)
+    bowling = pd.DataFrame(bowl_rows)
     bat_imp = deliveries.groupby(["match_id", "innings_no", "batter"]).bat_value.sum()
     out_imp = deliveries[deliveries.player_out.notna()].groupby(["match_id", "innings_no", "player_out"]).wkt_value.sum()
     bkey = list(zip(batting.match_id, batting.innings_no, batting.player))
@@ -166,11 +178,13 @@ def build(zip_path, out_dir, from_season=2018):
         "expected_runs": er_table, "season_baselines": baselines,
     }
     src_hash = sha256(zip_path)
+    content = content_sha256(zip_path)     # same matches => same version, however the zip was packed
     manifest = {
-        "version": f"{src_hash[:12]}-e{ETL_VERSION}",
+        "version": f"{content[:12]}-e{ETL_VERSION}",
         "etl_version": ETL_VERSION,
         "source": SOURCE_URL,
         "source_sha256": src_hash,
+        "content_sha256": content,
         "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
         "seasons": [int(s) for s in keep_seasons],
         "first_innings_average": round(overall, 2),
@@ -184,7 +198,7 @@ def build(zip_path, out_dir, from_season=2018):
         print(f"  {name:16s} {len(df):>7d} rows")
     with open(os.path.join(out_dir, "manifest.json"), "w") as f:
         json.dump(manifest, f, indent=1, default=str)
-    print("version", manifest["version"])
+    print("version", manifest["version"], "content", content)
     return manifest
 
 
@@ -192,6 +206,6 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--zip", required=True)
     ap.add_argument("--out", default="data")
-    ap.add_argument("--from-season", type=int, default=2018)
+    ap.add_argument("--from-season", type=int, default=2008)
     a = ap.parse_args()
     build(a.zip, a.out, a.from_season)

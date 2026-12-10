@@ -1,13 +1,13 @@
 """Season overview: champion vs the model's pick, title-odds race, standings, awards."""
 import datetime as dt
+from collections import Counter
 
 from fastapi import HTTPException
 
 from app import leaders
-from app.standings import points_table
+from app.standings import league_games_per_team, points_table
 from app.teams import team_color, team_short
 
-PLAYOFFS = ("Qualifier 1", "Eliminator", "Qualifier 2", "Final")
 
 
 def _snapshot(odds, as_of):
@@ -17,12 +17,17 @@ def _snapshot(odds, as_of):
              "p_final": o["p_final"], "p_top4": o["p_top4"]} for o in rows]
 
 
+def _games_per_team(league):
+    counts = Counter([m["team1"] for m in league] + [m["team2"] for m in league])
+    return league_games_per_team(len(counts), list(counts.values()))
+
+
 def season_summary(db, season):
     matches = db.query("select * from ipl.matches where season = %(s)s order by match_date, match_id", {"s": season})
     if not matches:
         raise HTTPException(404, f"No matches for season {season}")
     league = [m for m in matches if m["stage"] == "League"]
-    playoffs = [m for m in matches if m["stage"] in PLAYOFFS]
+    playoffs = [m for m in matches if m["stage"] != "League"]
     final = next((m for m in matches if m["stage"] == "Final"), None)
     odds = db.query("select as_of, team, p_top4, p_final, p_title from ipl.title_odds "
                     "where season = %(s)s order by as_of, team", {"s": season})
@@ -40,8 +45,12 @@ def season_summary(db, season):
     }
     pre_playoff_odds = _snapshot(odds, pre_playoff) if pre_playoff else []
     pre_season_odds = _snapshot(odds, pre_season) if pre_season else []
-    predicted = pre_playoff_odds[0] if pre_playoff_odds else None
     champion = final["winner"] if final else None
+    in_progress = not champion
+    # A season still running is shown with the model's latest view, not the eve of the playoffs.
+    pick_as_of = as_ofs[-1] if in_progress and as_ofs else pre_playoff
+    pick_odds = _snapshot(odds, pick_as_of) if pick_as_of else []
+    predicted = pick_odds[0] if pick_odds else None
 
     graded = [m for m in matches if m["pred_correct"] is not None]
     accuracy = {
@@ -69,15 +78,16 @@ def season_summary(db, season):
         "season": season,
         "start": start, "end": end, "matches": len(matches),
         "champion": champion, "runner_up": final["loser"] if final else None,
+        "in_progress": in_progress,
         "final": playoff_rows[-1] if playoff_rows and playoff_rows[-1]["stage"] == "Final" else None,
         "predicted": predicted,
-        "predicted_as_of": pre_playoff,
+        "predicted_as_of": pick_as_of,
         "model_called_it": bool(predicted and champion and predicted["team"] == champion),
         "champion_odds_pre_playoffs": next((o for o in pre_playoff_odds if o["team"] == champion), None),
         "pre_playoff_odds": pre_playoff_odds,
         "pre_season_odds": pre_season_odds,
         "timeline": timeline,
-        "standings": points_table(league),
+        "standings": points_table(league, games_per_team=_games_per_team(league) if playoffs else None),
         "playoffs": playoff_rows,
         "accuracy": accuracy,
         "awards": awards,
