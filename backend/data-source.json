@@ -1,5 +1,8 @@
 {
   "source": "https://cricsheet.org/downloads/ipl_json.zip",
-  "content_sha256": null,
-  "note": "Written by .github/workflows/refresh-data.yml after each Cricsheet check. Render rebuilds the data when this file changes."
+  "content_sha256": "b6e0e656e86f3646c8648131ef6d1eb99391207ff548626567775e1d789557a7",
+  "matches": 1243,
+  "first_match": "2008-04-18",
+  "latest_match": "2026-05-31",
+  "checked_at": "2026-12-10T17:24:09Z"
 }
