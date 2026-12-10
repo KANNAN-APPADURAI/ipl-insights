@@ -6,8 +6,8 @@
   "compatibility_date": "2026-11-01",
   "routes": [{ "pattern": "ipl.kannanappadurai.com", "custom_domain": true }],
   "workers_dev": true,
-  // Secrets (not in this file):
-  //   API_ORIGIN        https://ipl-backend.kannanappadurai.com (kept as a secret so it can change without a redeploy)
-  //   EDGE_SIGNING_KEY  Ed25519 private key, PKCS#8 base64; Render has the public half as EDGE_PUBLIC_KEY
+  "vars": { "API_ORIGIN": "https://ipl-backend.kannanappadurai.com" },
+  // Secret (not in this file): EDGE_SIGNING_KEY, the Ed25519 private key (PKCS#8, base64).
+  // Render holds the public half as EDGE_PUBLIC_KEY.
   "triggers": { "crons": ["17 */6 * * *"] }
 }

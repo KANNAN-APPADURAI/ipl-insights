@@ -139,9 +139,13 @@ def signed_by_edge(request: Request) -> bool:
 
 @app.middleware("http")   # registered last, so it runs first
 async def edge_gate(request: Request, call_next):
-    if request.method != "OPTIONS" and request.url.path != "/api/health" and not signed_by_edge(request):
-        if request.headers.get("x-edge-sig"):
-            log.warning("rejected an edge signature for %s", request.url.path)
+    if request.method == "OPTIONS":
+        return await call_next(request)
+    ok = signed_by_edge(request)
+    request.state.edge_ok = ok
+    if not ok and request.headers.get("x-edge-sig"):
+        log.warning("rejected an edge signature for %s", request.url.path)
+    if not ok and request.url.path != "/api/health":
         return JSONResponse({"detail": "Forbidden"}, status_code=403, headers={"Cache-Control": "no-store"})
     return await call_next(request)
 
@@ -164,7 +168,7 @@ def root():
 
 @app.get("/api/health")
 def health(request: Request, deep: int = 0):
-    if not signed_by_edge(request):
+    if not getattr(request.state, "edge_ok", False):
         return {"status": "ok" if STATE["status"] == "ready" else "starting"}
     out = {"status": STATE["status"], "version": STATE["version"], "db_host": STATE["db_host"],
            "uptime_s": round(time.time() - STATE["started"])}
