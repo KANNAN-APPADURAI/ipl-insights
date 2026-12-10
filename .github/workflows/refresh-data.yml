@@ -1,0 +1,68 @@
+name: Refresh IPL data
+
+# Every 4 hours: download Cricsheet's IPL release and compare its matches with the ones the
+# site was last built from (backend/data-source.json). When matches were added or corrected,
+# the new fingerprint is committed. Render rebuilds on that commit: the Docker build downloads
+# the release and rebuilds the dataset, and the API reloads Supabase on start-up.
+# New seasons (2027 and later), venues and teams need no changes: everything follows the data.
+#
+# GitHub pauses scheduled workflows in a public repo after 60 days without commits, so after
+# 45 quiet days (the off-season) the job commits a heartbeat to stay switched on.
+
+on:
+  schedule:
+    - cron: "17 */4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh-data
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the latest Cricsheet IPL release
+        run: curl -fsSL --retry 4 --retry-delay 30 -o "$RUNNER_TEMP/ipl_json.zip" https://cricsheet.org/downloads/ipl_json.zip
+
+      - name: Compare with the release the site was last built from
+        id: check
+        run: |
+          python3 -m etl.source_check "$RUNNER_TEMP/ipl_json.zip" > "$RUNNER_TEMP/release.json"
+          new=$(jq -r '.content_sha256' "$RUNNER_TEMP/release.json")
+          old=$(jq -r '.content_sha256 // ""' data-source.json 2>/dev/null || true)
+          age=$(( $(date +%s) - $(git log -1 --format=%ct) ))
+          if [ "$new" != "$old" ]; then action=update
+          elif [ "$age" -gt $((45 * 86400)) ]; then action=heartbeat
+          else action=none; fi
+          echo "Cricsheet: $(jq -c . "$RUNNER_TEMP/release.json"); action: $action"
+          echo "action=$action" >> "$GITHUB_OUTPUT"
+
+      - name: Record the release (Render rebuilds on this commit)
+        if: steps.check.outputs.action != 'none'
+        env:
+          ACTION: ${{ steps.check.outputs.action }}
+        run: |
+          jq --arg checked "$(date -u +%FT%TZ)" \
+            '{source: "https://cricsheet.org/downloads/ipl_json.zip"} + . + {checked_at: $checked}' \
+            "$RUNNER_TEMP/release.json" > data-source.json
+          matches=$(jq -r .matches data-source.json); latest=$(jq -r .latest_match data-source.json)
+          if [ "$ACTION" = update ]; then msg="Data: Cricsheet release with $matches IPL matches (latest $latest)"
+          else msg="Data: heartbeat, no new matches since the last check"; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data-source.json
+          git commit -m "$msg"
+          for attempt in 1 2 3; do
+            git pull --rebase --quiet && git push && break
+            sleep 10
+          done
