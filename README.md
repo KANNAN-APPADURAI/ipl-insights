@@ -27,15 +27,21 @@ Browser ─▶ Cloudflare Worker (ipl.kannanappadurai.com) ─▶ FastAPI on Ren
 
 ## Access: the API is private
 
-- The backend answers only the site's Worker. The Worker sends a secret header (`x-edge-key`, stored as the
-  Worker secret `EDGE_KEY` and the Render variable of the same name); anything without it gets `403`.
-  `/api/health` without the key returns only `{"status": ...}`.
+- The backend (`ipl-backend.kannanappadurai.com`) answers only the site's Worker. The Worker signs every
+  request with an Ed25519 key that was generated inside Cloudflare and exists only as the Worker secret
+  `EDGE_SIGNING_KEY`; Render holds just the public half (`EDGE_PUBLIC_KEY`), which can check signatures
+  but not make them. The signature covers the time and the exact URL, so it can't be reused for another
+  request and expires after 5 minutes. Anything else gets `403`; `/api/health` without a signature returns
+  only `{"status": ...}`.
 - CORS on the backend names only `https://ipl.kannanappadurai.com` (`ALLOWED_ORIGINS`), so no other website's
   pages can read its responses. Browsers never call the backend directly in normal use: the Worker does.
 - The Worker's own `/api/*` answers only requests from the site's pages (`Sec-Fetch-Site: same-origin`, or a
   same-origin `Origin`/`Referer` from older browsers) and sends no CORS headers, so other sites and plain
   scripts get `403`. A determined scraper can imitate a browser; no public website can fully prevent that.
-- To rotate the key: set a new `EDGE_KEY` on the Worker and on Render (Worker first, then Render).
+- To rotate the key: generate a new pair, then set the public key on Render and the private key as the Worker
+  secret, one right after the other (requests in between fail with 403 for a moment).
+- Uploading new Worker code must keep the secrets (`wrangler deploy` does; with the API, add
+  `"keep_bindings": ["secret_text"]` to the upload metadata).
 
 ## Staying up to date (no manual steps)
 

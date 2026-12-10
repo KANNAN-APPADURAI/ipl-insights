@@ -11,7 +11,7 @@ services:
     domains:
       - ipl-backend.kannanappadurai.com     # DNS: CNAME to ipl-insights-api.onrender.com (DNS only)
     envVars:
-      - key: EDGE_KEY                        # same value as the Worker secret EDGE_KEY
+      - key: EDGE_PUBLIC_KEY                 # public half of the Worker's signing key (not secret)
         sync: false
       - key: ALLOWED_ORIGINS
         value: https://ipl.kannanappadurai.com

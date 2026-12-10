@@ -4,7 +4,7 @@ Start-up connects to Supabase and loads the dataset baked into the image
 (only when its version changed). Data is historical and read-only, so results
 are cached in memory and marked cacheable for the Cloudflare edge.
 """
-import hmac
+import base64
 import json
 import logging
 import os
@@ -13,6 +13,8 @@ import time
 from collections import OrderedDict
 from contextlib import asynccontextmanager
 
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -26,9 +28,12 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 log = logging.getLogger("ipl.api")
 
 DATA_DIR = os.environ.get("DATA_DIR", os.path.join(os.path.dirname(__file__), "..", "data"))
-# The site's Cloudflare Worker is the only client: it sends this key with every request. When it is
-# set, anything without it gets 403 (only a bare status from /api/health). Unset = local development.
-EDGE_KEY = os.environ.get("EDGE_KEY", "")
+# The site's Cloudflare Worker is the only client. It signs every request with an Ed25519 key that
+# exists only in Cloudflare; this service holds the public half (EDGE_PUBLIC_KEY, base64url). Anything
+# unsigned, wrongly signed or older than MAX_SKEW_S gets 403, and /api/health without a signature
+# shows only a bare status. Unset = local development (open).
+EDGE_PUBLIC_KEY = os.environ.get("EDGE_PUBLIC_KEY", "").strip()
+MAX_SKEW_S = 300
 # Browsers may read responses only on the site itself (defence in depth: browsers never call this
 # API directly, the Worker does).
 ALLOWED_ORIGINS = [o.strip() for o in os.environ.get("ALLOWED_ORIGINS", "https://ipl.kannanappadurai.com").split(",") if o.strip()]
@@ -104,15 +109,39 @@ async def cache_headers(request: Request, call_next):
     return response
 
 
-def has_edge_key(request: Request) -> bool:
-    if not EDGE_KEY:
+def _b64url(s: str) -> bytes:
+    return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
+
+
+VERIFIER = Ed25519PublicKey.from_public_bytes(_b64url(EDGE_PUBLIC_KEY)) if EDGE_PUBLIC_KEY else None
+
+
+def signed_by_edge(request: Request) -> bool:
+    """x-edge-sig must be the Worker's signature over "<x-edge-ts>\n<METHOD>\n<path?query as sent>"."""
+    if VERIFIER is None:
         return True
-    return hmac.compare_digest(request.headers.get("x-edge-key", "").encode(), EDGE_KEY.encode())
+    try:
+        ts = int(request.headers.get("x-edge-ts", ""))
+        sig = _b64url(request.headers.get("x-edge-sig", ""))
+    except ValueError:
+        return False
+    if abs(time.time() - ts) > MAX_SKEW_S:
+        return False
+    target = request.scope.get("raw_path") or request.url.path.encode()
+    if request.scope.get("query_string"):
+        target += b"?" + request.scope["query_string"]
+    try:
+        VERIFIER.verify(sig, f"{ts}\n{request.method}\n".encode() + target)
+        return True
+    except InvalidSignature:
+        return False
 
 
 @app.middleware("http")   # registered last, so it runs first
-async def edge_key_gate(request: Request, call_next):
-    if request.method != "OPTIONS" and request.url.path != "/api/health" and not has_edge_key(request):
+async def edge_gate(request: Request, call_next):
+    if request.method != "OPTIONS" and request.url.path != "/api/health" and not signed_by_edge(request):
+        if request.headers.get("x-edge-sig"):
+            log.warning("rejected an edge signature for %s", request.url.path)
         return JSONResponse({"detail": "Forbidden"}, status_code=403, headers={"Cache-Control": "no-store"})
     return await call_next(request)
 
@@ -135,7 +164,7 @@ def root():
 
 @app.get("/api/health")
 def health(request: Request, deep: int = 0):
-    if not has_edge_key(request):
+    if not signed_by_edge(request):
         return {"status": "ok" if STATE["status"] == "ready" else "starting"}
     out = {"status": STATE["status"], "version": STATE["version"], "db_host": STATE["db_host"],
            "uptime_s": round(time.time() - STATE["started"])}
