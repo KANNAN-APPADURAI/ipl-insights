@@ -176,6 +176,7 @@ DATASETS = {
 }
 
 TEXT_SEARCH = {"player", "batter", "bowler"}
+COUNT_LIKE = {"innings", "matches", "balls", "outs"}
 SORT_EXPR = {"phase": "case phase when 'Powerplay' then 1 when 'Middle' then 2 when 'Death' then 3 end"}
 MAX_LIMIT = 1000
 
@@ -267,6 +268,10 @@ def build_sql(spec):
     mets = [m for m in (spec.get("metrics") or []) if m in ds["metrics"]][:8]
     if not mets:
         raise HTTPException(400, "pick at least one metric")
+    if spec.get("sort") not in mets:
+        # Sorted by a group-by field (e.g. season): lead with a rate or total rather than a plain count,
+        # because the page charts the first measure column.
+        mets = [m for m in mets if m not in COUNT_LIKE] + [m for m in mets if m in COUNT_LIKE]
     select = [f"{ds['dims'][d][1]} as {d}" for d in dims] + [f"{ds['metrics'][m][1]} as {m}" for m in mets]
     sql = f"select {', '.join(select)} from {ds['table']}{where_sql}"
     if dims:

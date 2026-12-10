@@ -241,7 +241,7 @@ function awards(d) {
     ['Best batter', 'batting', (r) => `${r.runs} runs, strike rate ${num(r.strike_rate, 1)}, average ${num(r.average, 1)}`, (r) => `${signed(r.impact)} runs above average`, (r) => signed(r.impact)],
     ['Best bowler', 'bowling', (r) => `${r.wickets} wickets, economy ${num(r.economy, 2)}, best ${r.best}`, (r) => `${signed(r.impact)} runs saved vs average`, (r) => signed(r.impact)],
     ['Best all-rounder', 'allrounder', (r) => `${r.runs} runs (SR ${num(r.strike_rate, 0)}) and ${r.wickets} wickets (econ ${num(r.economy, 2)})`, (r) => `${signed(r.total_impact)} runs: ${signed(r.bat_impact)} bat, ${signed(r.bowl_impact)} ball`, (r) => signed(r.total_impact)],
-    ['Best wicketkeeper', 'keeper', (r) => `${r.dismissals} dismissals (${r.stumpings} stumpings) in ${r.matches_kept} matches, ${r.runs} runs`, (r) => `Keeper index ${signed(r.keeper_index, 2)}`, (r) => signed(r.keeper_index, 2)],
+    ['Best wicketkeeper', 'keeper', (r) => `${r.dismissals} dismissals (${r.stumpings} stumping${r.stumpings === 1 ? '' : 's'}) in ${r.matches_kept} matches, ${r.runs} runs`, (r) => `Keeper index ${signed(r.keeper_index, 2)}`, (r) => signed(r.keeper_index, 2)],
   ];
   const cat = { batting: 'batting', bowling: 'bowling', allrounder: 'allrounder', keeper: 'keeper' };
   return h('section', {},

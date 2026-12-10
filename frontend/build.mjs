@@ -28,4 +28,5 @@ for (const [k, [, type]] of Object.entries(files)) assets[k] = { type, body: raw
 const worker = read('worker.template.js').replace('__ASSETS__', JSON.stringify(assets));
 mkdirSync(join(here, 'dist'), { recursive: true });
 writeFileSync(join(here, 'dist', 'worker.js'), worker);
+writeFileSync(join(here, 'dist', 'assets.json'), JSON.stringify(assets));
 console.log(`dist/worker.js built (${build}), ${(worker.length / 1024).toFixed(1)} KB`);
