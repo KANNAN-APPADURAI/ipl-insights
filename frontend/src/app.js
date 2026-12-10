@@ -812,6 +812,6 @@ async function pageMethod() {
       'Every four hours the site checks Cricsheet for new matches, usually published within a day or two of being played. When there are any, the data is rebuilt and these pages update on their own, including new seasons, venues and teams.'),
     sec('What it does not know',
       'Weather, dew, injuries, team changes after the auction and impact-player choices are not modelled. Rain-shortened matches are handled approximately. Probabilities describe what the results so far suggest, not certainties.'),
-    sec('Built with', 'Supabase Postgres for the data, a FastAPI service in Docker on Render, and this page served by a Cloudflare Worker that also caches answers at the edge. ',
+    sec('Built with', 'Supabase Postgres for the data, a FastAPI service in Docker on Render, and this page served by a Cloudflare Worker that also caches answers at the edge. The API is private: it answers only this Worker, and the Worker answers only these pages. ',
       h('a', { href: 'https://github.com/KANNAN-APPADURAI/ipl-insights', rel: 'noopener' }, 'Source code on GitHub')));
 }

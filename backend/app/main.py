@@ -4,6 +4,7 @@ Start-up connects to Supabase and loads the dataset baked into the image
 (only when its version changed). Data is historical and read-only, so results
 are cached in memory and marked cacheable for the Cloudflare edge.
 """
+import hmac
 import json
 import logging
 import os
@@ -25,6 +26,12 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 log = logging.getLogger("ipl.api")
 
 DATA_DIR = os.environ.get("DATA_DIR", os.path.join(os.path.dirname(__file__), "..", "data"))
+# The site's Cloudflare Worker is the only client: it sends this key with every request. When it is
+# set, anything without it gets 403 (only a bare status from /api/health). Unset = local development.
+EDGE_KEY = os.environ.get("EDGE_KEY", "")
+# Browsers may read responses only on the site itself (defence in depth: browsers never call this
+# API directly, the Worker does).
+ALLOWED_ORIGINS = [o.strip() for o in os.environ.get("ALLOWED_ORIGINS", "https://ipl.kannanappadurai.com").split(",") if o.strip()]
 db = Database()
 STATE = {"status": "starting", "detail": None, "version": None, "db_host": None, "started": time.time()}
 
@@ -80,8 +87,7 @@ async def lifespan(_app):
 
 
 app = FastAPI(title="IPL Insights API", version="1.0", lifespan=lifespan)
-app.add_middleware(CORSMiddleware, allow_origins=os.environ.get("ALLOWED_ORIGINS", "*").split(","),
-                   allow_methods=["GET"], allow_headers=["*"])
+app.add_middleware(CORSMiddleware, allow_origins=ALLOWED_ORIGINS, allow_methods=["GET"], max_age=600)
 
 
 @app.middleware("http")
@@ -96,6 +102,19 @@ async def cache_headers(request: Request, call_next):
         else:
             response.headers["Cache-Control"] = "public, max-age=600, s-maxage=604800"
     return response
+
+
+def has_edge_key(request: Request) -> bool:
+    if not EDGE_KEY:
+        return True
+    return hmac.compare_digest(request.headers.get("x-edge-key", "").encode(), EDGE_KEY.encode())
+
+
+@app.middleware("http")   # registered last, so it runs first
+async def edge_key_gate(request: Request, call_next):
+    if request.method != "OPTIONS" and request.url.path != "/api/health" and not has_edge_key(request):
+        return JSONResponse({"detail": "Forbidden"}, status_code=403, headers={"Cache-Control": "no-store"})
+    return await call_next(request)
 
 
 def ready():
@@ -115,7 +134,9 @@ def root():
 
 
 @app.get("/api/health")
-def health(deep: int = 0):
+def health(request: Request, deep: int = 0):
+    if not has_edge_key(request):
+        return {"status": "ok" if STATE["status"] == "ready" else "starting"}
     out = {"status": STATE["status"], "version": STATE["version"], "db_host": STATE["db_host"],
            "uptime_s": round(time.time() - STATE["started"])}
     if STATE["status"] == "error":

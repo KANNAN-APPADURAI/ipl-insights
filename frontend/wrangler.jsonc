@@ -6,6 +6,7 @@
   "compatibility_date": "2026-11-01",
   "routes": [{ "pattern": "ipl.kannanappadurai.com", "custom_domain": true }],
   "workers_dev": true,
-  "vars": { "API_ORIGIN": "https://ipl-insights-api.onrender.com" },
+  "vars": { "API_ORIGIN": "https://ipl-backend.kannanappadurai.com" },
+  // Secret (not in this file): EDGE_KEY, the key the backend requires. wrangler secret put EDGE_KEY
   "triggers": { "crons": ["17 */6 * * *"] }
 }

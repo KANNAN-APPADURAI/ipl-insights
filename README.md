@@ -15,15 +15,27 @@ Interactive IPL statistics for **every season since 2008**, kept up to date auto
 Cricsheet zip ──(Docker build on Render)──▶ ETL ─▶ CSVs baked into image
                                                         │ first boot: COPY
 Browser ─▶ Cloudflare Worker (ipl.kannanappadurai.com) ─▶ FastAPI on Render ─▶ Supabase Postgres (schema `ipl`)
-           static site + /api proxy with edge cache
+           static site + /api proxy with edge cache       (ipl-backend.kannanappadurai.com)
 ```
 
 | Part | Where | Code |
 |---|---|---|
 | Database | Supabase (Singapore), schema `ipl`, role `ipl_app` | `db/migrations/` |
 | Data pipeline | runs inside the Docker build | `backend/etl/` |
-| API | Render web service (Docker, Singapore) | `backend/app/` |
+| API | Render web service (Docker, Singapore), `ipl-backend.kannanappadurai.com` | `backend/app/` |
 | Frontend | Cloudflare Worker with custom domain | `frontend/` |
+
+## Access: the API is private
+
+- The backend answers only the site's Worker. The Worker sends a secret header (`x-edge-key`, stored as the
+  Worker secret `EDGE_KEY` and the Render variable of the same name); anything without it gets `403`.
+  `/api/health` without the key returns only `{"status": ...}`.
+- CORS on the backend names only `https://ipl.kannanappadurai.com` (`ALLOWED_ORIGINS`), so no other website's
+  pages can read its responses. Browsers never call the backend directly in normal use: the Worker does.
+- The Worker's own `/api/*` answers only requests from the site's pages (`Sec-Fetch-Site: same-origin`, or a
+  same-origin `Origin`/`Referer` from older browsers) and sends no CORS headers, so other sites and plain
+  scripts get `403`. A determined scraper can imitate a browser; no public website can fully prevent that.
+- To rotate the key: set a new `EDGE_KEY` on the Worker and on Render (Worker first, then Render).
 
 ## Staying up to date (no manual steps)
 

@@ -7,9 +7,14 @@ services:
     region: singapore
     dockerContext: ./backend
     dockerfilePath: ./backend/Dockerfile
-    healthCheckPath: /api/health
     autoDeploy: true
+    domains:
+      - ipl-backend.kannanappadurai.com     # DNS: CNAME to ipl-insights-api.onrender.com (DNS only)
     envVars:
+      - key: EDGE_KEY                        # same value as the Worker secret EDGE_KEY
+        sync: false
+      - key: ALLOWED_ORIGINS
+        value: https://ipl.kannanappadurai.com
       - key: SUPABASE_PROJECT_REF
         sync: false
       - key: SUPABASE_REGION
