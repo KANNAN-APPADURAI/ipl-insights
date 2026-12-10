@@ -108,6 +108,7 @@ input[type="number"] { width: 110px; }
 /* ---------- panels, tables */
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 18px 20px; }
 .grid2 { display: grid; grid-template-columns: 1.25fr 1fr; gap: 24px; align-items: start; }
+.grid2 > * { min-width: 0; }
 .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r); background: var(--panel); }
 table { border-collapse: collapse; width: 100%; font-size: .92rem; }
 th, td { padding: 8px 10px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--line); }

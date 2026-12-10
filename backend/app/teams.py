@@ -39,6 +39,7 @@ VENUE_ALIASES = {
     "Punjab Cricket Association Stadium": "Punjab Cricket Association IS Bindra Stadium",
     "Sardar Patel Stadium": "Narendra Modi Stadium",
     "Dr Y S Rajasekhara Reddy ACA-VDCA Cricket Stadium": "ACA-VDCA Cricket Stadium",
+    "Andhra Cricket Association-Visakhapatnam District Cricket Association Stadium": "ACA-VDCA Cricket Stadium",
     "Bharat Ratna Shri Atal Bihari Vajpayee Ekana Cricket Stadium": "Ekana Cricket Stadium",
     "Maharaja Yadavindra Singh International Cricket Stadium": "Mullanpur Stadium (Maharaja Yadavindra Singh)",
 }

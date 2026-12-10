@@ -20,7 +20,7 @@ from etl.keepers import infer_keepers
 from etl.parse import batting_cards, bowling_cards, fielding_events, parse_match, read_zip
 from etl.predictions import match_predictions, title_odds
 
-ETL_VERSION = "4"
+ETL_VERSION = "5"
 SOURCE_URL = "https://cricsheet.org/downloads/ipl_json.zip"
 
 INT_COLS = {

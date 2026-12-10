@@ -111,5 +111,5 @@ def _score(r):
         return ""
     s = f"{team_short(r['batting_first'])} {r['inn1_runs']}/{r['inn1_wkts']}"
     if r["inn2_runs"] is not None:
-        s += f" · {team_short(r['batting_second'])} {r['inn2_runs']}/{r['inn2_wkts']}"
+        s += f", {team_short(r['batting_second'])} {r['inn2_runs']}/{r['inn2_wkts']}"
     return s

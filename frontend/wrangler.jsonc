@@ -1,0 +1,11 @@
+// Equivalent Wrangler config (the live Worker was uploaded through the Cloudflare API with these settings).
+// Build first: node build.mjs
+{
+  "name": "ipl-insights",
+  "main": "dist/worker.js",
+  "compatibility_date": "2026-11-01",
+  "routes": [{ "pattern": "ipl.kannanappadurai.com", "custom_domain": true }],
+  "workers_dev": true,
+  "vars": { "API_ORIGIN": "https://ipl-insights-api.onrender.com" },
+  "triggers": { "crons": ["17 */6 * * *"] }
+}
