@@ -48,21 +48,29 @@ def cached(key, fn):
 
 
 def init_background():
-    try:
-        STATE["status"] = "connecting"
-        STATE["db_host"] = db.connect()
-        STATE["status"] = "loading"
-        res = load_if_needed(db.conninfo, DATA_DIR, force=os.environ.get("FORCE_RELOAD") == "1")
-        STATE["version"] = res["version"]
-        with _cache_lock:
-            _CACHE.clear()
-        STATE["status"] = "ready"
-        STATE["detail"] = res
-        log.info("ready: %s", res)
-    except Exception as e:  # noqa: BLE001
-        STATE["status"] = "error"
-        STATE["detail"] = str(e)[:1200]
-        log.exception("start-up failed")
+    """Connect and load, retrying with back-off (e.g. a paused free-tier database)."""
+    attempt = 0
+    while True:
+        try:
+            STATE["status"] = "connecting"
+            if db.pool is None:
+                STATE["db_host"] = db.connect()
+            STATE["status"] = "loading"
+            res = load_if_needed(db.conninfo, DATA_DIR, force=os.environ.get("FORCE_RELOAD") == "1")
+            STATE["version"] = res["version"]
+            with _cache_lock:
+                _CACHE.clear()
+            STATE["status"] = "ready"
+            STATE["detail"] = res
+            log.info("ready: %s", res)
+            return
+        except Exception as e:  # noqa: BLE001
+            attempt += 1
+            STATE["status"] = "error"
+            STATE["detail"] = str(e)[:1200]
+            wait = min(120, 5 * 2 ** min(attempt, 5))
+            log.exception("start-up failed (attempt %s), retrying in %ss", attempt, wait)
+            time.sleep(wait)
 
 
 @asynccontextmanager
