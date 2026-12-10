@@ -1,0 +1,20 @@
+# Render Blueprint (the service was created with these settings)
+services:
+  - type: web
+    name: ipl-insights-api
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerContext: ./backend
+    dockerfilePath: ./backend/Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: SUPABASE_PROJECT_REF
+        sync: false
+      - key: SUPABASE_REGION
+        value: ap-southeast-1
+      - key: DB_USER
+        value: ipl_app
+      - key: DB_PASSWORD
+        sync: false
