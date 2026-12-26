@@ -19,7 +19,7 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app import explorer, leaders, matchup, pitch, season
+from app import explorer, leaders, matchup, pitch, players, season
 from app.db import Database
 from app.loader import load_if_needed, read_manifest
 from app.teams import FORMER_NAMES, team_color, team_short
@@ -223,6 +223,22 @@ def leaders_view(category: str = "batting", season_: int | None = Query(None, al
     f, t = rng(season_, d_from, d_to)
     key = f"leaders:{category}:{f}:{t}:{sort}:{minimum}:{limit}"
     return cached(key, lambda: leaders.leaders(db, category, f, t, sort, minimum, limit))
+
+
+@app.get("/api/tiers")
+def tiers_view(season_: int | None = Query(None, alias="season"),
+               d_from: str | None = Query(None, alias="from"), d_to: str | None = Query(None, alias="to")):
+    ready()
+    f, t = rng(season_, d_from, d_to)
+    return cached(f"tiers:{f}:{t}", lambda: players.tiers(db, f, t))
+
+
+@app.get("/api/compare")
+def compare_view(a: str, b: str, season_: int | None = Query(None, alias="season"),
+                 d_from: str | None = Query(None, alias="from"), d_to: str | None = Query(None, alias="to")):
+    ready()
+    f, t = rng(season_, d_from, d_to)
+    return cached(f"compare:{a}:{b}:{f}:{t}", lambda: players.compare(db, a, b, f, t))
 
 
 @app.get("/api/matchup")

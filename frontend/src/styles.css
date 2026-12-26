@@ -222,3 +222,22 @@ footer { max-width: 1180px; margin: 0 auto; padding: 24px 20px 40px; color: var(
   .chart-box { height: 280px; }
   .prob-bar div { font-size: 1.35rem; }
 }
+
+/* ---------- compare and tiers */
+.duo { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; border-top: 3px solid var(--ink); }
+.duo > * { min-width: 0; }
+.duo .award + .award { border-left: 1px solid var(--line); }
+.better { color: var(--bowl); }
+.tier { display: inline-grid; place-items: center; min-width: 34px; height: 34px; border-radius: var(--r); color: #fff; font: 800 1.2rem var(--display); vertical-align: middle; }
+.tier-S { background: var(--leather); } .tier-A { background: var(--bat); } .tier-B { background: var(--pick); }
+.tier-C { background: var(--bowl); } .tier-D { background: var(--muted); } .tier-E, .tier-none { background: var(--neutral); }
+.tier-board { margin-top: 18px; border-top: 3px solid var(--ink); }
+.tier-row { display: flex; gap: 14px; align-items: flex-start; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.tier-row .chips { flex: 1; min-width: 0; }
+a.chip { text-decoration: none; }
+@media (max-width: 600px) {
+  .duo { gap: 12px; }
+  .duo .award .who { font-size: 1.4rem; }
+  .duo ~ section .facts { grid-template-columns: repeat(2, 1fr); }
+  .duo ~ section td, .duo ~ section th { white-space: normal; }
+}

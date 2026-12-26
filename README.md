@@ -8,6 +8,8 @@ Interactive IPL statistics for **every season since 2008**, kept up to date auto
 - **Players**: leaderboards for batting, bowling, all-rounders and keepers over any season or date range.
 - **Match-up**: drag a date range, pick two teams, get each side's win probability, with a pitch report
   (batting / balanced / bowling pitch) for the same range underneath.
+- **Compare**: two players side by side, their direct duel and season-by-season impact.
+- **Tiers**: batters, bowlers and all-rounders ranked S and A-E within their role.
 - **Explore**: pick a category (batting, bowling, fielding, matches, team innings, ball-by-ball), group-by fields,
   metrics and filters, and see the result as a table, a chart or CSV.
 

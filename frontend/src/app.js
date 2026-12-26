@@ -154,7 +154,7 @@ async function route() {
       S.v = S.meta.data.version || '';
       setupChartDefaults();
     }
-    const pages = { season: pageSeason, players: pagePlayers, matchup: pageMatchup, explore: pageExplore, method: pageMethod };
+    const pages = { season: pageSeason, players: pagePlayers, matchup: pageMatchup, compare: pageCompare, tiers: pageTiers, explore: pageExplore, method: pageMethod };
     await (pages[page] || pageSeason)(parts, q);
     window.scrollTo({ top: 0 });
   } catch (e) {
@@ -393,6 +393,120 @@ function playerColumns(cat) {
   return [rank, p, t, { key: 'matches_kept', label: 'Kept' }, { key: 'catches', label: 'Ct' }, { key: 'stumpings', label: 'St' },
     { key: 'dismissals_per_match', label: 'Dis/match' }, { key: 'byes_per_match', label: 'Byes/match' }, { key: 'runs', label: 'Runs' },
     { key: 'strike_rate', label: 'SR' }, { label: 'Bat impact', render: (r) => signed(r.bat_impact) }, { label: 'Index', render: (r) => signed(r.keeper_index, 2) }];
+}
+
+/* ================================================================ COMPARE + TIERS */
+const ROLE_LABEL = { batsman: 'Batter', bowler: 'Bowler', allrounder: 'All-rounder' };
+const TIER_ORDER = ['S', 'A', 'B', 'C', 'D', 'E'];
+const tierBadge = (t) => h('span', { class: `tier tier-${t || 'none'}`, title: t ? `Tier ${t}` : 'Not enough matches to rank' }, t || '–');
+const compareHash = (p) => `#/compare?${new URLSearchParams(p)}`;
+
+function rangeSelect(value, onChange) {
+  return h('label', { class: 'field' }, 'Seasons', h('select', { onchange: (e) => onChange(e.target.value) },
+    h('option', { value: 'all', selected: value === 'all' }, 'All seasons'),
+    [...S.meta.seasons].reverse().map((x) => h('option', { value: x.season, selected: String(x.season) === value }, x.season))));
+}
+
+async function pageCompare(_parts, q) {
+  const st = { a: q.get('a') || 'V Kohli', b: q.get('b') || 'RG Sharma', season: q.get('season') || 'all' };
+  const update = (patch) => go(compareHash({ ...st, ...patch }));
+  const picker = (key, label) => h('label', { class: 'field' }, label, h('input', {
+    type: 'text', list: 'player-names', value: st[key], placeholder: 'Type a name',
+    onchange: (e) => { const v = e.target.value.trim(); if (S.meta.players.includes(v)) update({ [key]: v }); else e.target.value = st[key]; },
+  }));
+  clear();
+  const out = h('div', {}, h('div', { class: 'skeleton', style: 'margin-top:24px' }));
+  app.append(
+    h('div', { class: 'page-head' }, h('div', {}, h('h1', {}, 'Compare players'),
+      h('p', { class: 'lede' }, 'Put two players side by side, including what happened when they faced each other.'))),
+    h('datalist', { id: 'player-names' }, S.meta.players.map((p) => h('option', { value: p }))),
+    h('section', { class: 'panel row', style: 'margin-top:20px' },
+      picker('a', 'Player A'), h('span', { class: 'vs', 'aria-hidden': 'true' }, 'v'), picker('b', 'Player B'),
+      rangeSelect(st.season, (v) => update({ season: v })),
+      h('button', { class: 'btn ghost', onclick: () => update({ a: st.b, b: st.a }) }, 'Swap')),
+    out);
+  try {
+    const d = await api('/compare', { a: st.a, b: st.b, season: st.season === 'all' ? '' : st.season });
+    out.replaceChildren(...compareView(d));
+  } catch (e) { out.replaceChildren(h('p', { class: 'err', style: 'margin-top:24px' }, e.message)); }
+}
+
+function compareView(d) {
+  const { a, b } = d;
+  const overs = (n) => (n ? `${Math.floor(n / 6)}.${n % 6}` : null);
+  // [label, value, 1 = higher is better, -1 = lower is better, 0 = not judged]
+  const groups = [
+    ['Overall', [['Matches', (p) => p.matches, 0], ['Rating', (p) => p.rating, a.role === b.role ? 1 : 0]]],
+    ['Batting', [['Runs', (p) => (p.balls_faced ? p.runs : null), 1], ['Average', (p) => p.batting_average, 1], ['Strike rate', (p) => p.strike_rate, 1],
+      ['Fours', (p) => (p.balls_faced ? p.fours : null), 1], ['Sixes', (p) => (p.balls_faced ? p.sixes : null), 1], ['Batting impact', (p) => (p.balls_faced ? p.bat_impact : null), 1]]],
+    ['Bowling', [['Overs', (p) => overs(p.balls_bowled), 0], ['Wickets', (p) => (p.balls_bowled ? p.wickets : null), 1], ['Economy', (p) => p.economy, -1],
+      ['Average', (p) => p.bowling_average, -1], ['Dot-ball %', (p) => p.dot_pct, 1], ['Bowling impact', (p) => (p.balls_bowled ? p.bowl_impact : null), 1]]],
+  ];
+  const card = (p) => h('div', { class: 'award' },
+    h('div', { class: 'role' }, ROLE_LABEL[p.role]),
+    h('div', { class: 'who' }, tierBadge(p.tier), ' ', p.player),
+    h('div', { class: 'small' }, swatch(p.team), p.team),
+    h('p', { class: 'muted small' }, p.tier ? `Ranked ${p.rank} of ${p.of} in this role` : `Unranked: needs ${d.min_matches} matches`));
+  const cell = (mine, other, dir) => {
+    if (mine == null) return '–';
+    const better = dir && other != null && (mine - other) * dir > 0;
+    return better ? h('b', { class: 'better' }, mine) : mine;
+  };
+  const statTables = groups.map(([title, stats]) => {
+    const rows = stats.filter(([, f]) => f(a) != null || f(b) != null);
+    if (!rows.length) return null;
+    return h('div', {}, h('h3', { style: 'margin:22px 0 8px' }, title), table([
+      { label: a.player, render: ([, f, dir]) => cell(f(a), f(b), dir) },
+      { label: '', render: ([label]) => h('span', { class: 'muted' }, label) },
+      { label: b.player, render: ([, f, dir]) => cell(f(b), f(a), dir) },
+    ], rows));
+  });
+  const canvas = h('canvas', { role: 'img', 'aria-label': 'Impact in each season for both players' });
+  const years = [...new Set(d.seasons.map((x) => x.season))];
+  const colorA = C.pick; const colorB = C.champ;
+  queueMicrotask(() => chart(canvas, {
+    type: 'bar',
+    data: { labels: years, datasets: [[a, colorA], [b, colorB]].map(([p, color]) => ({ label: p.player, backgroundColor: color, borderRadius: 3,
+      data: years.map((y) => d.seasons.find((x) => x.season === y && x.player === p.player)?.impact ?? null) })) },
+    options: { scales: { y: { title: { display: true, text: 'Impact (runs above average)' }, grid: { color: '#E4E9E1' } }, x: { grid: { display: false } } } },
+  }));
+  const duelBox = (bat, bowl, x) => h('div', {}, h('h3', {}, `${bat.player} batting, ${bowl.player} bowling`),
+    x.balls || x.runs ? h('div', { class: 'facts' }, [
+      [x.runs, `runs off ${x.balls} balls`], [x.dismissals, `time${x.dismissals === 1 ? '' : 's'} dismissed`],
+      [x.balls ? num((100 * x.runs) / x.balls, 1) : '–', 'strike rate'], [`${x.fours} / ${x.sixes}`, 'fours / sixes'], [x.dots, 'dot balls'],
+    ].map(([v, k]) => h('div', { class: 'fact' }, h('div', { class: 'v' }, v), h('div', { class: 'k' }, k))))
+      : h('p', { class: 'muted' }, 'They never faced each other this way in this range.'));
+  return [
+    h('section', { class: 'duo', style: 'margin-top:24px' }, card(a), card(b)),
+    h('section', {}, statTables),
+    h('section', {}, h('h2', {}, 'Head to head'), duelBox(a, b, d.a_batting), h('div', { style: 'margin-top:20px' }, duelBox(b, a, d.b_batting))),
+    h('section', {}, h('h2', {}, 'Season by season'),
+      h('div', { class: 'caps' }, [[a, colorA], [b, colorB]].map(([p, c]) => h('span', {}, h('span', { class: 'sw', style: `background:${c}` }), p.player))),
+      h('div', { class: 'chart-box short' }, canvas)),
+  ];
+}
+
+async function pageTiers(_parts, q) {
+  const st = { role: ROLE_LABEL[q.get('role')] ? q.get('role') : 'batsman', season: q.get('season') || String(S.meta.seasons.at(-1).season) };
+  const update = (patch) => go(`#/tiers?${new URLSearchParams({ ...st, ...patch })}`);
+  const d = await api('/tiers', { season: st.season === 'all' ? '' : st.season });
+  clear();
+  const rows = d.rows.filter((r) => r.role === st.role);
+  app.append(
+    h('div', { class: 'page-head' }, h('div', {}, h('h1', {}, 'Tier list'),
+      h('p', { class: 'lede' }, 'Players ranked S, then A to E, against others in the same role.'))),
+    h('div', { class: 'tabs', role: 'tablist', style: 'margin-top:22px' }, Object.entries(ROLE_LABEL).map(([k, l]) =>
+      h('button', { class: 'tab', role: 'tab', 'aria-selected': String(k === st.role), onclick: () => update({ role: k }) }, `${l}s`))),
+    h('div', { class: 'row', style: 'margin-top:16px' }, rangeSelect(st.season, (v) => update({ season: v }))),
+    h('p', { class: 'muted small' }, `${rows.length} players with at least ${d.min_matches} matches. Tap a name to compare. `, h('a', { href: '#/method' }, 'How tiers work')),
+    h('section', { class: 'tier-board' }, TIER_ORDER.map((t) => {
+      const list = rows.filter((r) => r.tier === t);
+      const first = rows[0]?.player;
+      return h('div', { class: 'tier-row' }, tierBadge(t), h('div', { class: 'chips' },
+        list.length ? list.map((r) => h('a', { class: 'chip', title: `#${r.rank}, rating ${r.rating}, ${r.matches} matches`,
+          href: compareHash({ a: r.player, b: r.player === first ? (rows[1]?.player || '') : first, season: st.season }) }, swatch(r.team), r.player))
+          : h('span', { class: 'muted small' }, 'No players')));
+    })));
 }
 
 /* ================================================================ MATCH-UP + PITCH */
@@ -801,6 +915,9 @@ async function pageMethod() {
       'An expected-runs table answers one question: from this point of an innings (balls left, wickets down), how many more runs does a side usually score? It is fitted on complete first innings and rescaled to each season, because sides score far more now than in the early seasons.',
       'Every ball then moves that expectation. A batter is credited with the runs they hit minus what an average ball was worth at that moment, and loses the value of their wicket when they are out, which is larger early in an innings. A bowler gets the reverse, plus the wicket\'s value when it is theirs. Totals are centred, so an average player of that season scores zero.',
       'Best batter and bowler: highest total impact. Best all-rounder: batting impact plus bowling impact, for players with a real workload in both. Best wicketkeeper: half keeping (dismissals per match) and half batting (impact per match), as z-scores. Cricsheet does not mark the keeper, so it is inferred from who made stumpings.'),
+    sec('Roles and tiers',
+      'Each player is a batter, bowler or all-rounder. A player who bowls at least 9 balls a match and also faces at least 8 is an all-rounder. Otherwise 9 or more balls bowled makes a bowler, and below that a player is whichever they do more.',
+      'The rating is impact per match: batting impact for batters, bowling impact for bowlers, both for all-rounders. Ten average matches are mixed in, so a few big games cannot top the list. Within each role the top 5% are S, the next 10% A, then 20% B, 25% C, 25% D and 15% E. Players with too few matches are not ranked.'),
     sec('Win probability',
       'Two ratings are fitted on the matches in your date range. One looks only at who won (a Bradley-Terry model); the other at how big the margins were (net run rate). Both are pulled towards average, because a few T20 results are noisy, and recent games count more (half-life of one year).',
       'The two probabilities are averaged, then nudged by the direct head-to-head record in the range, which counts as much as it should and no more: the rating-based estimate is worth 12 matches against it.'),
